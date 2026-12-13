@@ -3,6 +3,7 @@ import time
 import pandas as pd
 import gradio as gr
 from google import genai
+from pypdf import PdfReader
 
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
@@ -105,5 +106,48 @@ invoice_ui = gr.Interface(
     description="أعمدة مطلوبة: item، unit_price، quantity (أو price/qty)",
 )
 
-app = gr.TabbedInterface([sales_ui, invoice_ui], ["تقارير المبيعات", "الفواتير"])
+def pdf_summary(pdf_path, tries=3):
+    reader = PdfReader(pdf_path)
+    text = "\n".join(page.extract_text() or "" for page in reader.pages)
+
+    prompt = (
+        "إنت محاسب. دي فاتورة مستخرجة من ملف PDF:\n\n" + text + "\n\n"
+        "اكتب بالعربي 3 أسطر بالظبط: الإجمالي، وعدد البنود، وأي رقم مش واضح في الملف.\n"
+        "اعتمد على النص ده بس، ومتخترعش أي رقم مش موجود."
+    )
+
+    reply = None
+    for i in range(tries):
+        try:
+            reply = client.models.generate_content(model="gemini-3.8-flash", contents=prompt)
+            break
+        except Exception as e:
+            print("محاولة", i + 1, "فشلت:", type(e).__name__)
+            time.sleep(5)
+
+    if reply is None:
+        return "مقدرتش أحلل الملف دلوقتي."
+
+    return reply.text
+
+
+def pdf_page(file):
+    if file is None:
+        return "ارفع ملف PDF الأول"
+    path = file if isinstance(file, str) else file.name
+    try:
+        return pdf_summary(path)
+    except Exception as e:
+        return "مش عرفت أقرا الملف ده.\nالسبب: " + type(e).__name__
+
+
+pdf_ui = gr.Interface(
+    fn=pdf_page,
+    inputs=gr.File(label="ارفع فاتورة PDF"),
+    outputs=gr.Textbox(label="تحليل الفاتورة", lines=20),
+    title="فواتير PDF",
+    description="ارفع فاتورة PDF وهو يطلع لك الإجمالي وعدد البنود",
+)
+
+app = gr.TabbedInterface([sales_ui, invoice_ui, pdf_ui], ["تقارير المبيعات", "الفواتير", "فواتير PDF"])
 app.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
