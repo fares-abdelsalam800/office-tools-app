@@ -81,7 +81,15 @@ def sales_page(file):
         return "ارفع ملف إكسل الأول", None
     path = file if isinstance(file, str) else file.name
     out = "/tmp/report_out.txt"
-    return ai_report(path, out), out
+    if os.path.exists(out):
+        os.remove(out)
+    try:
+        report = ai_report(path, out)
+    except Exception as e:
+        return "مش عرفت أقرا الملف ده.\nالسبب: " + type(e).__name__, None
+    if not os.path.exists(out):
+        return report, None
+    return report, out
 
 def invoice_page(file):
     if file is None:
