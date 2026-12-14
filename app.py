@@ -249,4 +249,19 @@ app = gr.TabbedInterface(
     [sales_ui, invoice_ui, pdf_ui, report_ui],
     ["تقارير المبيعات", "الفواتير", "فواتير PDF", "تقرير إكسل"],
 )
-app.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
+# ===== قفل بكلمة سر: مفيش حاجة تفتح قبل ما تتكتب كلمة السر =====
+# كلمة السر بتتقرا من متغير بيئة اسمه APP_PASSWORD على Render.
+# لو المتغير مش متظبط، بيستخدم الكلمة الاحتياطية.
+APP_PASSWORD = os.environ.get("APP_PASSWORD", "mostashar2026")
+
+
+def check_login(username, password):
+    return password == APP_PASSWORD
+
+
+app.launch(
+    server_name="0.0.0.0",
+    server_port=int(os.environ.get("PORT", 7860)),
+    auth=check_login,
+    auth_message="ادخل كلمة السر عشان تفتح التطبيق",
+)
