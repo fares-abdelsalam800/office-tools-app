@@ -157,5 +157,96 @@ pdf_ui = gr.Interface(
     description="ارفع فاتورة PDF وهو يطلع لك الإجمالي وعدد البنود",
 )
 
-app = gr.TabbedInterface([sales_ui, invoice_ui, pdf_ui], ["تقارير المبيعات", "الفواتير", "فواتير PDF"])
+# ===== تبويب: ملف إكسل فيه شيت لكل شهر -> تقرير إكسل (من غير ذكاء اصطناعي) =====
+
+def clean_sales(df):
+    df = df.copy()
+    df.columns = [str(c).strip() for c in df.columns]
+    df = df.dropna(how="all")
+
+    need = ["المنتج", "الكمية", "السعر"]
+    missing = [c for c in need if c not in df.columns]
+    if missing:
+        return "الملف ناقص أعمدة: " + "، ".join(missing)
+
+    df = df[need].dropna()
+    df["الكمية"] = pd.to_numeric(df["الكمية"], errors="coerce")
+    df["السعر"] = pd.to_numeric(df["السعر"], errors="coerce")
+    return df.dropna()
+
+
+def build_summary(path):
+    sheets = pd.read_excel(path, sheet_name=None)
+
+    rows = []
+    notes = []
+    grand = 0
+    for name, df in sheets.items():
+        df = clean_sales(df)
+        if isinstance(df, str):
+            notes.append(str(name) + ": " + df)
+            continue
+        sub = df["الكمية"].mul(df["السعر"]).sum()
+        grand = grand + sub
+        rows.append({"الشيت": name, "عدد الأصناف": len(df), "الإجمالي": sub})
+
+    if len(rows) == 0:
+        return None, notes
+
+    rows.append({"الشيت": "الإجمالي الكلي", "عدد الأصناف": "", "الإجمالي": grand})
+    return pd.DataFrame(rows), notes
+
+
+def summary_text(summary):
+    lines = []
+    for _, row in summary.iterrows():
+        if row["الشيت"] == "الإجمالي الكلي":
+            lines.append("الإجمالي الكلي: " + str(row["الإجمالي"]))
+        else:
+            lines.append(
+                str(row["الشيت"])
+                + ": عدد الأصناف "
+                + str(row["عدد الأصناف"])
+                + "، الإجمالي "
+                + str(row["الإجمالي"])
+            )
+    return "\n".join(lines)
+
+
+def report_page(file):
+    if file is None:
+        return "ارفع ملف إكسل الأول", None
+    path = file if isinstance(file, str) else file.name
+    out = "/tmp/report_summary.xlsx"
+    if os.path.exists(out):
+        os.remove(out)
+    try:
+        summary, notes = build_summary(path)
+    except Exception as e:
+        return "مش عرفت أقرا الملف ده.\nالسبب: " + type(e).__name__, None
+
+    if summary is None:
+        if len(notes) == 0:
+            return "مفيش شيت فيه البيانات المطلوبة.", None
+        return "مفيش شيت فيه البيانات المطلوبة.\n\n" + "\n".join(notes), None
+
+    summary.to_excel(out, index=False)
+    text = summary_text(summary)
+    if len(notes) > 0:
+        text = text + "\n\nشيتات متخطية:\n" + "\n".join(notes)
+    return text, out
+
+
+report_ui = gr.Interface(
+    fn=report_page,
+    inputs=gr.File(label="ارفع ملف إكسل (.xlsx) فيه شيت لكل شهر"),
+    outputs=[gr.Textbox(label="الملخص", lines=20), gr.File(label="نزّل التقرير (إكسل)")],
+    title="تقرير إكسل",
+    description="كل شيت = شهر. أعمدة مطلوبة في كل شيت: المنتج، الكمية، السعر",
+)
+
+app = gr.TabbedInterface(
+    [sales_ui, invoice_ui, pdf_ui, report_ui],
+    ["تقارير المبيعات", "الفواتير", "فواتير PDF", "تقرير إكسل"],
+)
 app.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
