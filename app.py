@@ -251,8 +251,10 @@ app = gr.TabbedInterface(
 )
 # ===== قفل بكلمة سر: مفيش حاجة تفتح قبل ما تتكتب كلمة السر =====
 # كلمة السر بتتقرا من متغير بيئة اسمه APP_PASSWORD على Render.
-# لو المتغير مش متظبط، بيستخدم الكلمة الاحتياطية.
-APP_PASSWORD = os.environ.get("APP_PASSWORD", "mostashar2026")
+# لو المتغير مش متظبط أو فاضي، التطبيق بيرفض يشتغل. مفيش كلمة سر احتياطية في الكود.
+APP_PASSWORD = (os.environ.get("APP_PASSWORD") or "").strip()
+if not APP_PASSWORD:
+    raise SystemExit("APP_PASSWORD is not set. Refusing to start without a password.")
 
 
 def check_login(username, password):
